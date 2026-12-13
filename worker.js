@@ -1,5 +1,4 @@
 // API bảng xếp hạng (Cloudflare Worker). D1 gắn qua wrangler.jsonc với tên biến: DB. Bảng tự tạo ở lần gọi đầu tiên.
-const A = ['Hoa Đào', 'Mây Trắng', 'Gió Xuân', 'Cáo Nhỏ', 'Mèo Con', 'Thỏ Ngọc', 'Sóc Nâu', 'Cú Mèo', 'Ếch Xanh', 'Hươu Sao', 'Cá Chép', 'Chim Én', 'Trăng Non', 'Sao Mai', 'Lá Phong', 'Hạc Trắng', 'Gấu Trúc', 'Núi Phú Sĩ'];
 let ready = null;
 const init = db => ready || (ready = db.batch([
   db.prepare('CREATE TABLE IF NOT EXISTS players (id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL, secret_hash TEXT NOT NULL, code_hash TEXT NOT NULL, created_at INTEGER NOT NULL)'),
@@ -18,24 +17,18 @@ async function handle(request, env) {
   const path = new URL(request.url).pathname.replace(/^\/api\//, '').replace(/\/$/, '');
   const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {};
 
-  if (path === 'names') {
-    const c = new Set();
-    while (c.size < 8) c.add(A[Math.random() * A.length | 0] + ' ' + String(1 + Math.random() * 99 | 0).padStart(2, '0'));
-    const l = [...c], r = await db.prepare(`SELECT name FROM players WHERE name IN (${l.map(() => '?').join()})`).bind(...l).all();
-    const taken = new Set(r.results.map(x => x.name));
-    return out({names: l.filter(n => !taken.has(n))});
-  }
   if (path === 'join') {
-    const m = /^(.+) (\d{2})$/.exec(String(body.name || ''));
-    if (!m || !A.includes(m[1]) || !body.secret) return out({error: 'tên không hợp lệ'}, 400);
+    const nm = String(body.name || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 20);
+    if (!nm || !body.secret) return out({error: 'invalid'}, 400);
+    if (await db.prepare('SELECT 1 AS x FROM players WHERE lower(name) = lower(?)').bind(nm).first()) return out({error: 'taken'}, 409);
     const id = crypto.randomUUID(), al = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => al[b % 32]).join('');
-    try { await db.prepare('INSERT INTO players VALUES (?,?,?,?,?)').bind(id, body.name, await sha(String(body.secret)), await sha(code), Date.now()).run(); }
-    catch (e) { return out({error: 'tên đã có người dùng'}, 409); }
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(6)), x => al[x % 32]).join('');
+    try { await db.prepare('INSERT INTO players VALUES (?,?,?,?,?)').bind(id, nm, await sha(String(body.secret)), await sha(code), Date.now()).run(); }
+    catch (e) { return out({error: 'taken'}, 409); }
     return out({id, code});
   }
   if (path === 'recover') {
-    const p = await db.prepare('SELECT id, code_hash FROM players WHERE name = ?').bind(String(body.name || '')).first();
+    const p = await db.prepare('SELECT id, code_hash FROM players WHERE lower(name) = lower(?)').bind(String(body.name || '')).first();
     if (!p || !body.secret || p.code_hash !== await sha(String(body.code || ''))) return out({error: 'sai'}, 403);
     await db.prepare('UPDATE players SET secret_hash = ? WHERE id = ?').bind(await sha(String(body.secret)), p.id).run();
     return out({id: p.id});
@@ -49,7 +42,7 @@ async function handle(request, env) {
     return out({ok: 1});
   }
   if (path === 'board') {
-    const r = await db.prepare('SELECT p.id, p.name, SUM(CASE WHEN x.ts >= ? THEN x.xp ELSE 0 END) AS w, SUM(x.xp) AS t FROM players p JOIN xp_log x ON x.player_id = p.id GROUP BY p.id HAVING w > 0 ORDER BY w DESC, t DESC LIMIT 50').bind(weekStart()).all();
+    const r = await db.prepare('SELECT p.id, p.name, SUM(CASE WHEN x.ts >= ? THEN x.xp ELSE 0 END) AS w, SUM(x.xp) AS t FROM players p JOIN xp_log x ON x.player_id = p.id GROUP BY p.id ORDER BY t DESC LIMIT 200').bind(weekStart()).all();
     return out({rows: r.results});
   }
   return out({error: 'not found'}, 404);

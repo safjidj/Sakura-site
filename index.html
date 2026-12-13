@@ -46,6 +46,7 @@ nav button{text-align:center;font-weight:600}
 .item .x{width:auto;padding:6px 10px;margin-left:auto}
 .hide .m{visibility:hidden}
 .row{flex-wrap:wrap}
+.row .s{width:auto;padding:6px 10px}
 .item .s{width:auto;padding:6px 10px}
 textarea{font:inherit;width:100%;padding:10px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
 p.hint{color:var(--sub);font-size:.95rem}
@@ -89,8 +90,11 @@ const SEC = [
   {n: 'Từ vựng N4 · Bài 26–50', s: 26, e: 50, p: 'Bài', d: 0},
   {n: 'Ngữ pháp N5', s: 51, e: 60, p: 'Ngữ pháp N5 ·', d: 50},
   {n: 'Ngữ pháp N4', s: 61, e: 70, p: 'Ngữ pháp N4 ·', d: 60},
-  {n: 'Từ nối câu', s: 71, e: 73, p: 'Từ nối', d: 70}];
-const LAST = 73, PASS = 90;
+  {n: 'Từ nối câu', s: 71, e: 73, p: 'Từ nối', d: 70},
+  {n: 'Câu giao tiếp thông dụng N5', s: 74, e: 93, p: 'Giao tiếp N5 ·', d: 73},
+  {n: 'Câu giao tiếp thông dụng N4', s: 94, e: 113, p: 'Giao tiếp N4 ·', d: 93},
+  {n: 'Câu giao tiếp thông dụng N3', s: 114, e: 133, p: 'Giao tiếp N3 ·', d: 113}];
+const LAST = 133, PASS = 90;
 const PID = () => { try { return (JSON.parse(localStorage.getItem('player')) || {}).id || ''; } catch (e) { return ''; } };
 const ld = n => { try { return JSON.parse(localStorage.getItem(n + ':' + PID())) || {}; } catch (e) { return {}; } };
 const sv = (n, o) => { try { localStorage.setItem(n + ':' + PID(), JSON.stringify(o)); } catch (e) {} };
@@ -110,7 +114,9 @@ const saveWrong = () => sv('wrong', wrong);
 const key = x => x.L + '|' + x.j;
 const wrongItems = () => { const o = []; for (let L = 1; L <= LAST; L++) words(L).forEach(w => { if (wrong[key(w)]) o.push(w); }); return o; };
 const allWords = () => { let a = []; for (let L = 1; L <= LAST; L++) a = a.concat(words(L)); return a; };
-const speak = t => { try { const u = new SpeechSynthesisUtterance(t); u.lang = 'ja-JP'; u.rate = .85; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} };
+const jaVoice = () => { try { return speechSynthesis.getVoices().find(v => /^ja/i.test(v.lang)); } catch (e) {} };
+try { speechSynthesis.getVoices(); } catch (e) {}
+const speak = t => { try { const u = new SpeechSynthesisUtterance(t); u.lang = 'ja-JP'; const v = jaVoice(); if (v) u.voice = v; u.rate = .85; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} };
 function el(tag, cls, html, fn) { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; if (fn) e.onclick = fn; return e; }
 function bar(...b) { const n = el('nav', '', ''), d = el('div', '', ''); d.append(...b); n.append(d); $.append(n); }
 let runId = 0;
@@ -120,7 +126,7 @@ function speakAll(list) {
   const id = ++runId; try { speechSynthesis.cancel(); } catch (e) {}
   const next = i => {
     if (id !== runId || i >= list.length) return;
-    try { const u = new SpeechSynthesisUtterance(list[i].r || list[i].j); u.lang = 'ja-JP'; u.rate = .85; u.onend = () => setTimeout(() => next(i + 1), 500); speechSynthesis.speak(u); } catch (e) {}
+    try { const u = new SpeechSynthesisUtterance(list[i].r || list[i].j); u.lang = 'ja-JP'; const v = jaVoice(); if (v) u.voice = v; u.rate = .85; u.onend = () => setTimeout(() => next(i + 1), 500); speechSynthesis.speak(u); } catch (e) {}
   };
   next(0);
 }
@@ -129,8 +135,8 @@ function home() {
   goTop(); flush();
   $.innerHTML = '<h1>🌸 Học tiếng Nhật 🌸</h1><p class="sub">Từ vựng, ngữ pháp và từ nối câu</p>';
   const me = player(), pm = el('div', 'menu', '');
-  pm.append(el('button', '', me ? `🏆 ${esc(me.name)} · Bảng xếp hạng tuần` : '🌸 Chọn tên để lên bảng xếp hạng', me ? rank : pick));
-  if (me) pm.append(el('button', '', '👥 Đổi người chơi / thêm tên mới', who));
+  pm.append(el('button', '', me ? `🏆 ${esc(me.name)} · Bảng xếp hạng tuần` : '✏️ Viết tên để lên bảng xếp hạng', me ? rank : pick));
+  if (me) pm.append(el('button', '', '👥 Đổi người chơi / viết tên mới', pick));
   pm.append(el('button', '', `🔊 Tự đọc từ vựng: ${AUTO() ? 'Bật' : 'Tắt'} (chạm để đổi)`, () => { try { localStorage.setItem('auto', AUTO() ? '0' : '1'); } catch (e) {} home(); }));
   $.append(pm);
   const wr = wrongItems();
@@ -176,15 +182,25 @@ function who() {
 }
 function pick() {
   goTop();
-  $.innerHTML = '<h1>Chọn tên của bạn</h1><p class="sub">Chạm vào một tên để dùng và lên bảng xếp hạng</p><div class="menu" id="nm"><p class="hint">Đang tải…</p></div>';
-  const box = document.getElementById('nm');
-  api('names').then(j => { box.innerHTML = ''; j.names.forEach(n => box.append(el('button', '', esc(n), () => join(n)))); box.append(el('button', '', '🔑 Tôi đã có tên (nhập mã khôi phục)', recover)); })
-    .catch(() => { box.innerHTML = '<p class="hint">Chưa kết nối được máy chủ. Bạn vẫn học bình thường, thử lại sau nhé.</p>'; });
-  bar(el('button', '', 'Trở về', home), el('button', 'main', 'Đổi bộ khác', pick));
+  const me = player();
+  $.innerHTML = '<h1>✏️ Viết tên của bạn</h1><p class="sub">Viết tên rồi bấm Bắt đầu. Hôm sau chỉ cần chọn lại tên trong danh sách.</p>';
+  const inp = el('input', '', ''); inp.maxLength = 20; inp.placeholder = 'Ví dụ: Bé An';
+  inp.style.cssText = 'width:100%;padding:12px;font:inherit;font-size:1.2rem;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)';
+  $.append(inp);
+  const ls = players();
+  if (ls.length) {
+    $.append(el('h2', '', 'Tên đã dùng trên máy này'));
+    const m = el('div', 'menu', '');
+    ls.forEach(p => m.append(el('button', '', `${me && p.id === me.id ? '✅ ' : ''}${esc(p.name)}`, () => { setPlayer(p); loadLocal(); home(); })));
+    $.append(m);
+  }
+  const rm = el('div', 'menu', ''); rm.append(el('button', '', '🔑 Tôi đã có tên ở máy khác (nhập mã khôi phục)', recover)); $.append(rm);
+  bar(el('button', '', 'Trở về', home), el('button', 'main', 'Bắt đầu', () => { const n = inp.value.trim().replace(/\s+/g, ' '); if (!n) { inp.focus(); return; } join(n); }));
 }
 function join(name) {
   const secret = crypto.randomUUID();
-  api('join', {name, secret}).then(j => { adopt(j.id); setPlayer({id: j.id, name, secret}); loadLocal(); flush(); welcome(name, j.code); }).catch(() => { alert('Tên này vừa có người chọn, hãy chọn tên khác.'); pick(); });
+  api('join', {name, secret}).then(j => { adopt(j.id); setPlayer({id: j.id, name, secret}); loadLocal(); flush(); welcome(name, j.code); })
+    .catch(e => alert(e.message === 'taken' ? 'Tên này đã có người dùng, hãy thêm số hoặc chữ khác.' : 'Chưa kết nối được máy chủ, thử lại sau nhé.'));
 }
 function welcome(name, code) {
   goTop();
@@ -200,13 +216,18 @@ function recover() {
     api('recover', {name, code, secret}).then(j => { adopt(j.id); setPlayer({id: j.id, name, secret}); loadLocal(); home(); }).catch(() => alert('Tên hoặc mã chưa đúng.'));
   }));
 }
+let rkTab = 0;
 function rank() {
   goTop();
   const me = player();
-  $.innerHTML = '<h1>🏆 Bảng xếp hạng tuần</h1><p class="sub">Điểm XP tính từ thứ Hai, theo giờ Nhật</p><p class="hint" id="rk">Đang tải…</p>';
+  $.innerHTML = '<h1>🏆 Bảng xếp hạng</h1><p class="sub">Tuần tính từ thứ Hai, theo giờ Nhật</p>';
+  const tb = el('div', 'row', ''), out = el('p', 'hint', 'Đang tải…');
+  [['Tuần này', 0], ['Tất cả', 1]].forEach(([t, k]) => tb.append(el('button', 's', (rkTab === k ? '✅ ' : '') + t, () => { rkTab = k; rank(); })));
+  $.append(tb, out);
   api('board').then(j => {
-    document.getElementById('rk').outerHTML = j.rows.length ? j.rows.map((r, i) => `<div class="sc"${me && r.id === me.id ? ' style="font-weight:700;color:var(--pk2)"' : ''}><span>${i + 1}. ${esc(r.name)}</span><span>${r.w} XP · tổng ${r.t}</span></div>`).join('') : '<p class="hint">Tuần này chưa có ai. Làm một bài kiểm tra để lên bảng đầu tiên!</p>';
-  }).catch(() => { document.getElementById('rk').textContent = 'Chưa kết nối được máy chủ.'; });
+    const k = rkTab ? 't' : 'w', rows = j.rows.filter(r => r[k] > 0).sort((a, b) => b[k] - a[k]);
+    out.outerHTML = rows.length ? rows.map((r, i) => `<div class="sc"${me && r.id === me.id ? ' style="font-weight:700;color:var(--pk2)"' : ''}><span>${i + 1}. ${esc(r.name)}</span><span>Tuần ${r.w} · Tổng ${r.t} XP</span></div>`).join('') : '<p class="hint">Chưa có ai trên bảng này. Làm một bài kiểm tra để lên bảng đầu tiên!</p>';
+  }).catch(() => { out.textContent = 'Chưa kết nối được máy chủ.'; });
   bar(el('button', 'main', 'Trang chính', home));
 }
 function support() {
@@ -264,13 +285,14 @@ function study(L) {
   at.onclick = () => { try { localStorage.setItem('auto', AUTO() ? '0' : '1'); } catch (e) {} lab(); };
   document.getElementById('au').onclick = () => speakAll(w);
   if (AUTO()) speakAll(w);
-  bar(el('button', '', 'Trở về', () => lesson(L)), el('button', 'main', 'Kiểm tra', () => w.length ? quizList(w, 0, label(L), () => lesson(L), L) : lesson(L)));
+  try { if (speechSynthesis.getVoices().length && !jaVoice()) $.append(el('p', 'hint', '⚠️ Máy này chưa có giọng đọc tiếng Nhật nên không phát âm được. Windows: Cài đặt → Thời gian & ngôn ngữ → Giọng nói → Thêm giọng → Japanese.')); } catch (e) {}
+  bar(el('button', '', 'Trở về', () => lesson(L)), el('button', '', '🏠', home), el('button', 'main', 'Kiểm tra', () => w.length ? quizList(w, 0, label(L), () => lesson(L), L) : lesson(L)));
 }
 function review(list, back) {
   goTop();
   $.innerHTML = `<h1>Học lại từ sai</h1><p class="sub">${list.length} mục</p>`;
   $.append(cards(list, false));
-  bar(el('button', '', 'Trở về', back), el('button', 'main', 'Kiểm tra lại', () => quizList(list, 0, 'Ôn từ sai', back)));
+  bar(el('button', '', 'Trở về', back), el('button', '', '🏠', home), el('button', 'main', 'Kiểm tra lại', () => quizList(list, 0, 'Ôn từ sai', back)));
 }
 function add(L) {
   goTop();
@@ -335,9 +357,9 @@ function show() {
     if (x.ex) $.append(el('p', 'hint', `<span lang="ja">${esc(x.ex)}</span>`));
     if (mode) speak(x.ex || x.r || x.j);
   }
-  bar(el('button', '', 'Trở về', () => { if (n) { n--; show(); } else qb(); }), el('button', 'main', 'Tiếp theo', () => { n++; show(); }));
+  bar(el('button', '', 'Trở về', () => { if (n) { n--; show(); } else qb(); }), el('button', '', '🏠', home), el('button', 'main', 'Tiếp theo', () => { n++; show(); }));
 }
-fetch('vocab.txt').then(r => r.ok ? r.text() : '').then(t => parse(t, base, 0)).catch(() => {}).finally(home);
+Promise.all(['vocab.txt', 'giaotiep.txt'].map(f => fetch(f).then(r => r.ok ? r.text() : '').catch(() => ''))).then(a => a.forEach(t => parse(t, base, 0))).finally(home);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
