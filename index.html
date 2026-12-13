@@ -45,7 +45,6 @@ nav button{text-align:center;font-weight:600}
 .item b{font-size:1.25rem}.item small{display:block;color:var(--sub)}
 .item .x{width:auto;padding:6px 10px;margin-left:auto}
 .hide .m{visibility:hidden}
-.row{flex-wrap:wrap}
 .item .s{width:auto;padding:6px 10px}
 textarea{font:inherit;width:100%;padding:10px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:var(--ink)}
 p.hint{color:var(--sub);font-size:.95rem}
@@ -110,17 +109,7 @@ const allWords = () => { let a = []; for (let L = 1; L <= LAST; L++) a = a.conca
 const speak = t => { try { const u = new SpeechSynthesisUtterance(t); u.lang = 'ja-JP'; u.rate = .85; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch (e) {} };
 function el(tag, cls, html, fn) { const e = document.createElement(tag); e.className = cls; e.innerHTML = html; if (fn) e.onclick = fn; return e; }
 function bar(...b) { const n = el('nav', '', ''), d = el('div', '', ''); d.append(...b); n.append(d); $.append(n); }
-let runId = 0;
-const AUTO = () => { try { return localStorage.getItem('auto') !== '0'; } catch (e) { return true; } };
-const goTop = () => { runId++; try { speechSynthesis.cancel(); } catch (e) {} scrollTo(0, 0); };
-function speakAll(list) {
-  const id = ++runId; try { speechSynthesis.cancel(); } catch (e) {}
-  const next = i => {
-    if (id !== runId || i >= list.length) return;
-    try { const u = new SpeechSynthesisUtterance(list[i].r || list[i].j); u.lang = 'ja-JP'; u.rate = .85; u.onend = () => setTimeout(() => next(i + 1), 500); speechSynthesis.speak(u); } catch (e) {}
-  };
-  next(0);
-}
+const goTop = () => scrollTo(0, 0);
 
 function home() {
   goTop(); flush();
@@ -233,14 +222,9 @@ function cards(list, del) {
 function study(L) {
   goTop();
   const w = words(L);
-  $.innerHTML = `<div class="row"><span>${label(L)}</span><span><button class="s" id="au">🔊 Đọc lại</button> <button class="s" id="at"></button> <button class="s" id="hd">Che nghĩa</button></span></div>`;
+  $.innerHTML = `<div class="row"><span>${label(L)}</span><span><button class="s" id="hd">Che nghĩa</button></span></div>`;
   const box = cards(w, true); $.append(box);
   document.getElementById('hd').onclick = () => box.classList.toggle('hide');
-  const at = document.getElementById('at'), lab = () => { at.textContent = 'Tự đọc: ' + (AUTO() ? 'Bật' : 'Tắt'); };
-  lab();
-  at.onclick = () => { try { localStorage.setItem('auto', AUTO() ? '0' : '1'); } catch (e) {} lab(); };
-  document.getElementById('au').onclick = () => speakAll(w);
-  if (AUTO()) speakAll(w);
   bar(el('button', '', 'Trở về', () => lesson(L)), el('button', 'main', 'Kiểm tra', () => w.length ? quizList(w, 0, label(L), () => lesson(L), L) : lesson(L)));
 }
 function review(list, back) {
@@ -306,7 +290,6 @@ function show() {
     const b = el('button', 'opt' + st, esc(o), () => { q.pick = o; if (o === q.right) delete wrong[key(x)]; else wrong[key(x)] = 1; saveWrong(); show(); });
     if (mode) b.lang = 'ja'; b.disabled = q.pick !== null; $.append(b);
   });
-  if (!mode && q.pick === null && AUTO()) speak(x.r || x.j);
   if (q.pick !== null) {
     $.append(el('p', 'hint', q.pick === q.right ? 'Đúng rồi! Giỏi quá 🌸' : 'Chưa đúng, đáp án là ô màu xanh.'));
     if (x.ex) $.append(el('p', 'hint', `<span lang="ja">${esc(x.ex)}</span>`));
